@@ -31,6 +31,12 @@ function load() {
   global.KeyboardEvent = dom.window.KeyboardEvent;
   global.getComputedStyle = dom.window.getComputedStyle.bind(dom.window);
   if (!global.navigator) global.navigator = dom.window.navigator;
+  // The CSS Custom Highlight API, which jsdom lacks, as a browser has it.
+  dom.window.Highlight = class {
+    constructor() { this.ranges = []; }
+    add(r) { this.ranges.push(r); }
+  };
+  dom.window.CSS = { highlights: new Map() };
   dom.window.LeafHooks = dom.window.LeafHooks || {};
   require(leafJs);
   require("../../../priv/static/assets/leaf_ai.js");
@@ -86,6 +92,7 @@ function editor(html, config) {
     if (event === "bookmark_render") e.renders.push(reply);
   };
   e._setupHolds();
+  e._setupDecorations();
   e._setupPlugins();
   e.ai = window.LeafAI.editor(id);
   e.pluginSent = () => e.sent.filter(([ev]) => ev === "plugin_event").map(([, p]) => p);
@@ -93,7 +100,9 @@ function editor(html, config) {
   e.server = (event, payload) => e._handleCommand({ action: "plugin", plugin: "leaf_ai", event, payload });
   e.cleanup = () => {
     e._teardownPlugins();
+    e._decoTeardown();
     e._holdTeardown();
+    document.querySelectorAll(".leaf-ai-card").forEach((m) => m.remove());
     wrap.remove();
     document.querySelectorAll(".leaf-ai-menu").forEach((m) => m.remove());
   };

@@ -66,12 +66,24 @@ defmodule LeafAITest do
       %{"leaf_ai" => config} = LeafAI.plugins(@actions, strings: %{working: "Arbeite…"})
 
       assert config["actions"] == [
-               %{"id" => "fix", "label" => "Fix", "ask" => false, "menu" => true},
-               %{"id" => "german", "label" => "DE", "ask" => false, "menu" => false},
-               %{"id" => "ask", "label" => "Ask", "ask" => true, "menu" => true}
+               %{
+                 "id" => "fix",
+                 "label" => "Fix",
+                 "ask" => false,
+                 "check" => false,
+                 "menu" => true
+               },
+               %{
+                 "id" => "german",
+                 "label" => "DE",
+                 "ask" => false,
+                 "check" => false,
+                 "menu" => false
+               },
+               %{"id" => "ask", "label" => "Ask", "ask" => true, "check" => false, "menu" => true}
              ]
 
-      refute inspect(config) =~ "grammar"
+      refute inspect(config) =~ "Fix the grammar."
       assert config["strings"]["working"] == "Arbeite…"
       assert config["strings"]["keep"] == "Keep"
       assert config["shortcut"] == "j"
@@ -106,7 +118,7 @@ defmodule LeafAITest do
 
     test "the default actions are usable as they are" do
       %{"leaf_ai" => config} = LeafAI.plugins(LeafAI.default_actions())
-      assert Enum.map(config["actions"], & &1["id"]) == ~w(fix improve shorter formal ask)
+      assert Enum.map(config["actions"], & &1["id"]) == ~w(fix improve shorter formal check ask)
     end
   end
 

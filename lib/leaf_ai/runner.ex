@@ -60,6 +60,38 @@ defmodule LeafAI.Runner do
     end
   end
 
+  defp call(%Request{kind: :check} = request, opts) do
+    connector = Keyword.fetch!(opts, :connector)
+
+    # A long text in parts, asked side by side; all of them or an error.
+    request.blocks
+    |> chunks()
+    |> Task.async_stream(
+      fn blocks ->
+        part = %{request | blocks: blocks}
+        messages = Prompt.check_messages(part, Keyword.get(opts, :check_system))
+
+        case Connector.call(connector, part, messages) do
+          {:ok, text} when is_binary(text) -> Prompt.parse_issues(text, blocks)
+          {:error, reason} -> {:error, reason}
+          _ -> {:error, :failed}
+        end
+      end,
+      max_concurrency: 3,
+      timeout: :infinity,
+      ordered: true
+    )
+    |> Enum.reduce_while({:issues, []}, fn
+      {:ok, {:ok, issues}}, {:issues, acc} -> {:cont, {:issues, acc ++ issues}}
+      {:ok, {:error, reason}}, _ -> {:halt, {:error, reason}}
+      _, _ -> {:halt, {:error, :crashed}}
+    end)
+  rescue
+    e ->
+      Logger.error("[LeafAI] the connector raised #{inspect(e.__struct__)}")
+      {:error, :crashed}
+  end
+
   defp call(request, opts) do
     messages = Prompt.messages(request, Keyword.get(opts, :system))
     Connector.call(Keyword.fetch!(opts, :connector), request, messages)
@@ -71,6 +103,32 @@ defmodule LeafAI.Runner do
     kind, _ ->
       Logger.error("[LeafAI] the connector failed (#{kind})")
       {:error, :crashed}
+  end
+
+  # About 6 000 characters to a part, whole blocks.
+  defp chunks(blocks) do
+    blocks
+    |> Enum.chunk_while(
+      {[], 0},
+      fn block, {acc, size} ->
+        len = String.length(block.text)
+
+        if acc != [] and size + len > 6_000,
+          do: {:cont, Enum.reverse(acc), {[block], len}},
+          else: {:cont, {[block | acc], size + len}}
+      end,
+      fn
+        {[], _} -> {:cont, {[], 0}}
+        {acc, _} -> {:cont, Enum.reverse(acc), {[], 0}}
+      end
+    )
+  end
+
+  defp deliver(live_view, request, {:issues, issues}, _messages) do
+    Leaf.push_plugin(live_view, request.editor_id, LeafAI.name(), "issues", %{
+      "id" => request.id,
+      "issues" => issues
+    })
   end
 
   defp deliver(live_view, request, result, messages) do
@@ -95,6 +153,7 @@ defmodule LeafAI.Runner do
     case result do
       {:ok, text} when is_binary(text) -> non_empty(Prompt.clean(text), messages)
       {:error, :timeout} -> {:error, messages.timeout}
+      {:error, :unreadable} -> {:error, Map.get(messages, :unreadable, messages.failed)}
       {:error, message} when is_binary(message) and message != "" -> {:error, message}
       _ -> {:error, messages.failed}
     end

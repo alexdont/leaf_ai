@@ -16,8 +16,9 @@ defmodule LeafAI.Connector do
               {:ok, String.t()} | {:error, term()}
 
   @doc false
-  # Calls whatever `connector:` was given.
-  @spec call(term(), Request.t(), [map()]) :: {:ok, String.t()} | {:error, term()}
+  # Calls whatever `connector:` was given. A host's function may return
+  # anything; the caller sorts it out.
+  @spec call(term(), Request.t(), [map()]) :: term()
   def call({module, opts}, request, messages) when is_atom(module) and is_list(opts) do
     module.complete(request, messages, opts)
   end

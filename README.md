@@ -71,6 +71,22 @@ browser only ever names an action. An action with `ask: true` takes the
 writer's own instruction instead (the menu shows a box for it); `menu:
 false` keeps an action off the menu, for a toolbar button of its own.
 
+### Grammar check
+
+An action with `check: true` proofreads instead (the default actions have
+one, "Check grammar"). The whole text is read and nothing is locked, so
+the writer goes on typing. What the model finds is underlined: red for
+spelling, blue for grammar and punctuation, amber for style. A press on an
+underline shows the fix and the reason, with **Apply** (one undo step,
+formatting kept) and **Ignore**. Editing the words takes their underline
+away. A check again sends only the paragraphs changed since, and a long
+text goes to the model in parts. An `:instruction` on a check action is
+added to the proofreading prompt (`"Use British spelling."`), and
+`check_system:` in `handle/2`'s options replaces the prompt itself.
+
+The underlines use the CSS Custom Highlight API (current Chrome, Edge,
+Safari and Firefox); an older browser is told it can't show them, and nothing is sent.
+
 ### Connectors
 
 - `LeafAI.Connector.OpenAI`: OpenAI, OpenRouter, Groq, Mistral, a local
@@ -90,9 +106,10 @@ action on the paragraph the writer was last in: `LeafAI.run(editor_id,
 "ask", "Make it a list")` from the LiveView, or
 `LeafAI.editor(id).run("ask", {instruction})` in the browser. The browser
 API also has `actions()`, `pending()`, `cancel(id)`, `revert(id)` and
-`keep(id)`, and the editor's element gets `leaf-ai:request` (cancelable:
-answer in the page with `answer(id, markdown)` or `fail(id, message)`) and
-`leaf-ai:settled` events.
+`keep(id)`, `issues()` and `clearIssues()`, and the editor's element gets
+`leaf-ai:request` (cancelable: answer in the page with `answer(id,
+markdown)` or `fail(id, message)`), `leaf-ai:settled` and
+`leaf-ai:checked` events.
 
 ## License
 

@@ -28,8 +28,25 @@
     conflict: "The text changed, so the answer was not applied.",
     nothing: "Put the cursor in a paragraph first.",
     ask_placeholder: "Tell the AI what to do",
-    send: "Send"
+    send: "Send",
+    checking: "Checking…",
+    no_issues: "No problems found.",
+    issues_found: "%{count} to look at.",
+    too_long: "The text is too long to check at once.",
+    unsupported: "This browser can't show the underlines of a check.",
+    apply: "Apply",
+    ignore: "Ignore",
+    remove: "Remove",
+    spelling: "Spelling",
+    grammar: "Grammar",
+    punctuation: "Punctuation",
+    style: "Style"
   };
+
+  // The decoration set of a check, and its look per kind.
+  var CHECK = "leaf_ai_check";
+  var KINDS = { spelling: 1, grammar: 1, punctuation: 1, style: 1 };
+  var MAX_CHECK_TEXT = 40000;
 
   // The editors running the plugin, by id: their plugin state.
   var editors = {};
@@ -46,7 +63,24 @@
     ".leaf-ai-menu input{flex:1;min-width:0;padding:.35rem .5rem;border-radius:.375rem;" +
     "border:1px solid var(--color-base-300,#d1d5db);background:transparent;color:inherit;font:inherit}" +
     ".leaf-ai-menu form button{width:auto;flex:none;background:#7c3aed;color:#fff}" +
-    ".leaf-ai-menu form button:hover{background:#6d28d9}";
+    ".leaf-ai-menu form button:hover{background:#6d28d9}" +
+    "::highlight(leaf-leaf_ai_check-spelling){text-decoration:underline wavy #dc2626;text-decoration-skip-ink:none;text-underline-offset:3px;background-color:rgba(220,38,38,.07)}" +
+    "::highlight(leaf-leaf_ai_check-grammar),::highlight(leaf-leaf_ai_check-punctuation){text-decoration:underline wavy #2563eb;text-decoration-skip-ink:none;text-underline-offset:3px;background-color:rgba(37,99,235,.07)}" +
+    "::highlight(leaf-leaf_ai_check-style){text-decoration:underline wavy #d97706;text-decoration-skip-ink:none;text-underline-offset:3px;background-color:rgba(217,119,6,.07)}" +
+    ".leaf-ai-card{position:fixed;z-index:50;width:min(20rem,calc(100vw - 1rem));padding:.6rem .7rem;border-radius:.6rem;" +
+    "border:1px solid var(--color-base-300,#e5e7eb);background:var(--color-base-100,#fff);color:var(--color-base-content,#1f2937);" +
+    "box-shadow:0 8px 24px rgba(0,0,0,.14);font:400 .875rem/1.35 ui-sans-serif,system-ui,sans-serif}" +
+    ".leaf-ai-card [data-part=kind]{font-size:.7rem;font-weight:600;text-transform:uppercase;letter-spacing:.04em;opacity:.65}" +
+    ".leaf-ai-card [data-part=kind][data-kind=spelling]{color:#dc2626;opacity:1}" +
+    ".leaf-ai-card [data-part=kind][data-kind=grammar],.leaf-ai-card [data-part=kind][data-kind=punctuation]{color:#2563eb;opacity:1}" +
+    ".leaf-ai-card [data-part=kind][data-kind=style]{color:#d97706;opacity:1}" +
+    ".leaf-ai-card [data-part=fix]{margin:.3rem 0;font-size:.95rem}" +
+    ".leaf-ai-card del{opacity:.6}" +
+    ".leaf-ai-card [data-part=reason]{opacity:.8;font-size:.8rem}" +
+    ".leaf-ai-card [data-part=buttons]{display:flex;gap:.4rem;margin-top:.5rem}" +
+    ".leaf-ai-card button{padding:.3rem .7rem;border-radius:.4rem;border:1px solid var(--color-base-300,#d1d5db);" +
+    "background:transparent;color:inherit;font:inherit;cursor:pointer}" +
+    ".leaf-ai-card button[data-part=apply]{background:#7c3aed;border-color:#7c3aed;color:#fff}";
 
   function ensureStyles() {
     if (document.getElementById("leaf-ai-styles")) return;
@@ -60,7 +94,7 @@
 
   function setup(ctx) {
     var editor = ctx.editor;
-    var state = { pending: {}, results: {}, menu: null };
+    var state = { pending: {}, results: {}, menu: null, check: null, cache: {}, ignored: {}, card: null, seq: 0 };
     editors[editor.id] = state;
 
     function config() { return ctx.config() || {}; }
@@ -90,6 +124,7 @@
     function run(actionId, opts) {
       var action = find(actionId);
       if (!action || editor.readonly()) return null;
+      if (action.check) return check(action);
       var instruction =
         opts && typeof opts.instruction === "string" ? opts.instruction.trim().slice(0, MAX_INSTRUCTION) : "";
       if (action.ask && !instruction) return null;
@@ -211,6 +246,189 @@
       return true;
     }
 
+    // ---- a check: underlines with fixes -------------------------------
+
+    function issueKey(text, issue) { return text + "\u0000" + issue.quote + "\u0000" + issue.replacement; }
+
+    // Reads every paragraph; only the ones not checked in this text before
+    // go to the server. Nothing is locked: the writer goes on.
+    function check(action) {
+      if (state.check) return null;
+      if (!(window.CSS && window.CSS.highlights && typeof window.Highlight === "function")) {
+        editor.note(null, str("unsupported"));
+        return null;
+      }
+      ensureStyles();
+      closeCard();
+      var surface = editor.surface();
+      var blocks = editor.textBlocks();
+      var total = blocks.reduce(function (n, b) { return n + b.text.length; }, 0);
+      if (total > MAX_CHECK_TEXT) {
+        editor.note(null, str("too_long"));
+        return null;
+      }
+      var all = blocks.map(function (b) {
+        return { block: b.block, text: b.text, el: surface ? surface.children[b.block] : null };
+      });
+      var toSend = all.filter(function (b) { return !state.cache[b.text]; });
+      var id = "chk-" + ++state.seq;
+      if (!toSend.length) {
+        showIssues(all);
+        return id;
+      }
+      var timeout = typeof config().timeout === "number" ? config().timeout : 120000;
+      state.check = {
+        id: id,
+        all: all,
+        sent: toSend,
+        timer: setTimeout(function () {
+          if (!state.check || state.check.id !== id) return;
+          state.check = null;
+          ctx.push("cancel", { id: id });
+          editor.note(null, str("no_answer"));
+        }, timeout)
+      };
+      editor.note(null, str("checking"));
+      ctx.push("check", {
+        id: id,
+        action: action.id,
+        blocks: toSend.map(function (b) { return { block: b.block, text: b.text }; })
+      });
+      return id;
+    }
+
+    function onIssues(id, issues) {
+      var c = state.check;
+      if (!c || c.id !== id) return;
+      clearTimeout(c.timer);
+      state.check = null;
+      var byBlock = {};
+      c.sent.forEach(function (b) { byBlock[b.block] = []; });
+      (Array.isArray(issues) ? issues : []).forEach(function (issue) {
+        if (!issue || typeof issue.quote !== "string" || typeof issue.replacement !== "string") return;
+        if (byBlock[issue.block]) byBlock[issue.block].push(issue);
+      });
+      c.sent.forEach(function (b) { state.cache[b.text] = byBlock[b.block]; });
+      showIssues(c.all);
+    }
+
+    // The underlines for every checked paragraph, from what is known of
+    // its text, where each paragraph is now.
+    function showIssues(all) {
+      var surface = editor.surface();
+      var items = [];
+      all.forEach(function (b) {
+        var issues = state.cache[b.text] || [];
+        var index = b.el && b.el.isConnected && surface ? Array.prototype.indexOf.call(surface.children, b.el) : b.block;
+        if (index < 0) return;
+        issues.forEach(function (issue, n) {
+          if (state.ignored[issueKey(b.text, issue)]) return;
+          items.push({
+            id: "i-" + index + "-" + n + "-" + state.seq,
+            block: index,
+            quote: issue.quote,
+            kind: KINDS[issue.kind] ? issue.kind : "grammar",
+            data: { replacement: issue.replacement, reason: issue.reason || "", kind: issue.kind, text: b.text }
+          });
+        });
+      });
+      var placed = editor.decorate(CHECK, items, {
+        onClick: function (item, rect) { openCard(item, rect); },
+        onDrop: function (item) { if (state.card && state.card.id === item.id) closeCard(); }
+      });
+      editor.note(null, placed ? str("issues_found").replace("%{count}", placed) : str("no_issues"));
+      emit("leaf-ai:checked", { editorId: editor.id, count: placed });
+    }
+
+    function closeCard() {
+      if (!state.card) return;
+      state.card.el.remove();
+      document.removeEventListener("mousedown", state.card.outside, true);
+      document.removeEventListener("keydown", state.card.escape, true);
+      window.removeEventListener("scroll", state.card.close, true);
+      state.card = null;
+    }
+
+    function openCard(item, rect) {
+      closeCard();
+      ensureStyles();
+      var d = item.data || {};
+      var card = document.createElement("div");
+      card.className = "leaf-ai-card";
+      card.setAttribute("role", "dialog");
+      card.setAttribute("data-leaf-ai-card", item.id);
+      var kind = document.createElement("div");
+      kind.setAttribute("data-part", "kind");
+      kind.setAttribute("data-kind", item.kind);
+      kind.textContent = str(item.kind) || item.kind;
+      var fix = document.createElement("div");
+      fix.setAttribute("data-part", "fix");
+      var del = document.createElement("del");
+      del.textContent = item.text;
+      fix.appendChild(del);
+      fix.appendChild(document.createTextNode(" → "));
+      var strong = document.createElement("strong");
+      strong.textContent = d.replacement === "" ? str("remove") : d.replacement;
+      fix.appendChild(strong);
+      card.appendChild(kind);
+      card.appendChild(fix);
+      if (d.reason) {
+        var why = document.createElement("div");
+        why.setAttribute("data-part", "reason");
+        why.textContent = d.reason;
+        card.appendChild(why);
+      }
+      var buttons = document.createElement("div");
+      buttons.setAttribute("data-part", "buttons");
+      var apply = document.createElement("button");
+      apply.type = "button";
+      apply.setAttribute("data-part", "apply");
+      apply.textContent = str("apply");
+      var ignore = document.createElement("button");
+      ignore.type = "button";
+      ignore.setAttribute("data-part", "ignore");
+      ignore.textContent = str("ignore");
+      [apply, ignore].forEach(function (b) {
+        b.addEventListener("mousedown", function (e) { e.preventDefault(); });
+      });
+      apply.addEventListener("click", function () {
+        closeCard();
+        editor.replaceDecorated(CHECK, item.id, d.replacement);
+      });
+      ignore.addEventListener("click", function () {
+        closeCard();
+        state.ignored[issueKey(d.text, { quote: item.text, replacement: d.replacement })] = true;
+        editor.undecorate(CHECK, item.id);
+      });
+      buttons.appendChild(apply);
+      buttons.appendChild(ignore);
+      card.appendChild(buttons);
+      document.body.appendChild(card);
+      var vw = window.innerWidth || document.documentElement.clientWidth || 0;
+      var vh = window.innerHeight || document.documentElement.clientHeight || 0;
+      var top = rect.bottom + 6;
+      if (vh && top + card.offsetHeight > vh - 4) top = Math.max(4, rect.top - card.offsetHeight - 6);
+      card.style.top = top + "px";
+      card.style.left = Math.max(4, Math.min(rect.left, vw - card.offsetWidth - 4)) + "px";
+      var outside = function (e) { if (!card.contains(e.target)) closeCard(); };
+      var escape = function (e) {
+        if (e.key === "Escape") {
+          e.preventDefault();
+          e.stopPropagation();
+          closeCard();
+        }
+      };
+      // Opened by the very press that would close it: listen from the next
+      // turn on.
+      setTimeout(function () {
+        if (!state.card || state.card.el !== card) return;
+        document.addEventListener("mousedown", outside, true);
+        document.addEventListener("keydown", escape, true);
+        window.addEventListener("scroll", closeCard, true);
+      }, 0);
+      state.card = { el: card, id: item.id, outside: outside, escape: escape, close: closeCard };
+    }
+
     // ---- the menu ----------------------------------------------------
 
     function closeMenu() {
@@ -297,7 +515,7 @@
       var key = config().shortcut;
       if (typeof key !== "string" || !key) return;
       if ((e.ctrlKey || e.metaKey) && !e.altKey && !e.shiftKey && (e.key || "").toLowerCase() === key.toLowerCase()) {
-        var first = actions().filter(function (a) { return !a.ask; })[0];
+        var first = actions().filter(function (a) { return !a.ask && !a.check; })[0];
         if (!first) return;
         e.preventDefault();
         e.stopImmediatePropagation();
@@ -321,7 +539,14 @@
         });
       },
       revert: revert,
-      keep: keep
+      keep: keep,
+      // The underlines of the last check: [{id, text, kind, replacement, reason}].
+      issues: function () {
+        return editor.decorations(CHECK).map(function (d) {
+          return { id: d.id, text: d.text, kind: d.kind, replacement: d.data.replacement, reason: d.data.reason };
+        });
+      },
+      clearIssues: function () { closeCard(); return editor.undecorate(CHECK); }
     };
 
     return {
@@ -340,11 +565,19 @@
       server: function (event, payload) {
         payload = payload || {};
         if (event === "answer") answer(payload.id, payload.markdown);
-        else if (event === "fail") fail(payload.id, payload.message);
+        else if (event === "issues") onIssues(payload.id, payload.issues);
+        else if (event === "fail" && state.check && state.check.id === payload.id) {
+          clearTimeout(state.check.timer);
+          state.check = null;
+          if (payload.message) editor.note(null, payload.message);
+        } else if (event === "fail") fail(payload.id, payload.message);
         else if (event === "run") run(payload.action, { instruction: payload.instruction });
       },
       destroy: function () {
         closeMenu();
+        closeCard();
+        if (state.check) clearTimeout(state.check.timer);
+        editor.undecorate(CHECK);
         if (surface) surface.removeEventListener("keydown", shortcut, true);
         Object.keys(state.pending).forEach(function (id) { clearTimeout(state.pending[id].timer); });
         Object.keys(state.results).forEach(function (id) { clearTimeout(state.results[id].timer); });

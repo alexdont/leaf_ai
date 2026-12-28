@@ -54,6 +54,15 @@ defmodule LeafAI do
   `LeafAI.run(editorId, "ask", {instruction})`. `menu: false` keeps an
   action out of the menu (a toolbar button only).
 
+  An action with `check: true` proofreads instead: the whole text is read
+  (nothing is locked), and the spelling, grammar, punctuation and wrong-word
+  problems the model finds are underlined. Pressing one shows the fix and
+  why, with **Apply** (one undo step, formatting kept) and **Ignore**. A
+  check again sends only the paragraphs changed since. Its `:instruction`,
+  when given, is added to the proofreading prompt ("Use British spelling").
+  The underlines need a browser with the CSS Custom Highlight API (current
+  Chrome, Edge, Safari and Firefox).
+
   ## Connectors
 
   A connector turns the request into the model's answer:
@@ -102,6 +111,7 @@ defmodule LeafAI do
       label: "More formal",
       instruction: "Rewrite it in a more formal tone."
     },
+    %{id: "check", label: "Check grammar", check: true},
     %{id: "ask", label: "Ask AI…", ask: true}
   ]
 
@@ -115,7 +125,19 @@ defmodule LeafAI do
     "conflict" => "The text changed, so the answer was not applied.",
     "nothing" => "Put the cursor in a paragraph first.",
     "ask_placeholder" => "Tell the AI what to do",
-    "send" => "Send"
+    "send" => "Send",
+    "checking" => "Checking…",
+    "no_issues" => "No problems found.",
+    "issues_found" => "%{count} to look at.",
+    "too_long" => "The text is too long to check at once.",
+    "unsupported" => "This browser can't show the underlines of a check.",
+    "apply" => "Apply",
+    "ignore" => "Ignore",
+    "remove" => "Remove",
+    "spelling" => "Spelling",
+    "grammar" => "Grammar",
+    "punctuation" => "Punctuation",
+    "style" => "Style"
   }
 
   @typedoc "An action: see \"Actions\"."
@@ -124,6 +146,7 @@ defmodule LeafAI do
           optional(:label) => String.t(),
           optional(:instruction) => String.t(),
           optional(:ask) => boolean(),
+          optional(:check) => boolean(),
           optional(:menu) => boolean()
         }
 
@@ -168,6 +191,7 @@ defmodule LeafAI do
               "id" => action.id,
               "label" => action.label,
               "ask" => action.ask,
+              "check" => action.check,
               "menu" => action.menu
             }
           end,
@@ -243,6 +267,8 @@ defmodule LeafAI do
       of two arguments (see "Connectors").
     * `:allow` — `false` refuses the request (default `true`).
     * `:system` — the system prompt, instead of `LeafAI.Prompt.system/0`.
+    * `:check_system` — the proofreading prompt of a check, instead of
+      `LeafAI.Prompt.check_system/0`.
     * `:timeout` — milliseconds before giving up (default 110 000).
     * `:messages` — the words sent back on a failure, translated (keys
       `:failed`, `:empty`, `:timeout`, `:not_allowed`, `:unknown_action`,
@@ -269,6 +295,20 @@ defmodule LeafAI do
 
       :invalid ->
         :ok
+    end
+  end
+
+  def handle(
+        %{plugin: @plugin, event: "check", editor_id: editor_id, payload: payload},
+        opts
+      )
+      when is_map(payload) do
+    messages = messages(opts)
+
+    case build_check(editor_id, payload, opts) do
+      {:ok, request} -> Runner.start(request, Keyword.put(opts, :messages, messages))
+      {:error, reason, id} -> fail(editor_id, id, Map.fetch!(messages, reason))
+      :invalid -> :ok
     end
   end
 
@@ -321,6 +361,54 @@ defmodule LeafAI do
 
   defp build_request(_editor_id, _payload, _opts), do: :invalid
 
+  @max_check_blocks 400
+  @max_block_text 5_000
+  @max_check_text 40_000
+
+  # A check: a known `check` action and the blocks to read, each
+  # `%{"block" => index, "text" => text}`, within the limits.
+  defp build_check(editor_id, %{"id" => id, "action" => action, "blocks" => blocks}, opts)
+       when is_binary(id) and is_binary(action) and is_list(blocks) do
+    actions = opts |> Keyword.fetch!(:actions) |> normalize_actions()
+    found = Enum.find(actions, &(&1.id == action and &1.check))
+    blocks = check_blocks(blocks)
+
+    cond do
+      Keyword.get(opts, :allow, true) != true -> {:error, :not_allowed, id}
+      found == nil -> {:error, :unknown_action, id}
+      blocks == :too_long -> {:error, :too_long, id}
+      true -> {:ok, check_request(editor_id, id, found, blocks)}
+    end
+  end
+
+  defp build_check(_editor_id, _payload, _opts), do: :invalid
+
+  defp check_blocks(blocks) when length(blocks) > @max_check_blocks, do: :too_long
+
+  defp check_blocks(blocks) do
+    blocks =
+      for %{"block" => index, "text" => text} <- blocks,
+          is_integer(index) and index >= 0 and is_binary(text),
+          String.trim(text) != "",
+          uniq: true,
+          do: %{block: index, text: String.slice(text, 0, @max_block_text)}
+
+    total = blocks |> Enum.map(&String.length(&1.text)) |> Enum.sum()
+    if total > @max_check_text, do: :too_long, else: Enum.uniq_by(blocks, & &1.block)
+  end
+
+  defp check_request(editor_id, id, action, blocks) do
+    %Request{
+      kind: :check,
+      editor_id: editor_id,
+      id: id,
+      action: action.id,
+      instruction: action.instruction || "",
+      markdown: "",
+      blocks: blocks
+    }
+  end
+
   defp with_instruction(action, payload, editor_id, id, markdown) do
     instruction =
       if action.ask do
@@ -363,6 +451,7 @@ defmodule LeafAI do
         label: get.(:label) || get.(:id),
         instruction: get.(:instruction),
         ask: get.(:ask) == true,
+        check: get.(:check) == true,
         menu: get.(:menu) != false
       }
     end)
@@ -377,6 +466,7 @@ defmodule LeafAI do
         empty: "The answer was empty.",
         timeout: "No answer came back.",
         not_allowed: "You can't use the writing helper here.",
+        too_long: "The text is too long to check at once.",
         unknown_action: "This action is not available.",
         no_instruction: "Write what the AI should do."
       },
