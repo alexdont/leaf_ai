@@ -87,9 +87,10 @@ test("a press shows the card; Apply puts the fix in, the other underline stays",
   ]);
   const card = await press(e, "clints");
   assert.ok(card);
-  assert.equal(card.querySelector("[data-part=kind]").textContent, "Spelling");
+  assert.equal(card.querySelector("[data-part=kind]").title, "Spelling");
   assert.equal(card.querySelector("del").textContent, "clints");
-  assert.equal(card.querySelector("strong").textContent, "clients");
+  assert.equal(card.querySelector("[data-part=apply]").textContent, "clients", "the fix is the button");
+  assert.equal(card.hasAttribute("data-short"), false);
   assert.equal(card.querySelector("[data-part=reason]").textContent, "Misspelt.");
   card.querySelector("[data-part=apply]").click();
   assert.equal(blocks(e)[0].innerHTML, "Teh <strong>clients</strong> wasnt sure.");
@@ -105,6 +106,7 @@ test("Ignore takes it away, and a check again neither asks nor brings it back", 
   checked(e, [{ block: 0, quote: "Its", replacement: "It's", reason: "", kind: "grammar" }]);
   const card = await press(e, "Its");
   assert.equal(card.querySelector("[data-part=reason]"), null, "no reason, no line");
+  assert.ok(card.hasAttribute("data-short"), "one line: a full pill");
   card.querySelector("[data-part=ignore]").click();
   assert.deepEqual(painted("grammar"), []);
   e.ai.run("check");

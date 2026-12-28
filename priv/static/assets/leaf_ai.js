@@ -67,20 +67,34 @@
     "::highlight(leaf-leaf_ai_check-spelling){text-decoration:underline wavy #dc2626;text-decoration-skip-ink:none;text-underline-offset:3px;background-color:rgba(220,38,38,.07)}" +
     "::highlight(leaf-leaf_ai_check-grammar),::highlight(leaf-leaf_ai_check-punctuation){text-decoration:underline wavy #2563eb;text-decoration-skip-ink:none;text-underline-offset:3px;background-color:rgba(37,99,235,.07)}" +
     "::highlight(leaf-leaf_ai_check-style){text-decoration:underline wavy #d97706;text-decoration-skip-ink:none;text-underline-offset:3px;background-color:rgba(217,119,6,.07)}" +
-    ".leaf-ai-card{position:fixed;z-index:50;width:min(20rem,calc(100vw - 1rem));padding:.6rem .7rem;border-radius:.6rem;" +
-    "border:1px solid var(--color-base-300,#e5e7eb);background:var(--color-base-100,#fff);color:var(--color-base-content,#1f2937);" +
-    "box-shadow:0 8px 24px rgba(0,0,0,.14);font:400 .875rem/1.35 ui-sans-serif,system-ui,sans-serif}" +
-    ".leaf-ai-card [data-part=kind]{font-size:.7rem;font-weight:600;text-transform:uppercase;letter-spacing:.04em;opacity:.65}" +
-    ".leaf-ai-card [data-part=kind][data-kind=spelling]{color:#dc2626;opacity:1}" +
-    ".leaf-ai-card [data-part=kind][data-kind=grammar],.leaf-ai-card [data-part=kind][data-kind=punctuation]{color:#2563eb;opacity:1}" +
-    ".leaf-ai-card [data-part=kind][data-kind=style]{color:#d97706;opacity:1}" +
-    ".leaf-ai-card [data-part=fix]{margin:.3rem 0;font-size:.95rem}" +
-    ".leaf-ai-card del{opacity:.6}" +
-    ".leaf-ai-card [data-part=reason]{opacity:.8;font-size:.8rem}" +
-    ".leaf-ai-card [data-part=buttons]{display:flex;gap:.4rem;margin-top:.5rem}" +
-    ".leaf-ai-card button{padding:.3rem .7rem;border-radius:.4rem;border:1px solid var(--color-base-300,#d1d5db);" +
-    "background:transparent;color:inherit;font:inherit;cursor:pointer}" +
-    ".leaf-ai-card button[data-part=apply]{background:#7c3aed;border-color:#7c3aed;color:#fff}";
+    // The card of an underline: Leaf's floating island (its link popover).
+    ".leaf-ai-card{position:fixed;z-index:50;display:flex;flex-direction:column;gap:.3rem;" +
+    "max-width:min(22rem,calc(100vw - 1rem));padding:.4rem .45rem .4rem .7rem;border-radius:1.1rem;" +
+    "background:var(--color-base-200,#e5e7eb);color:var(--color-base-content,#1f2937);" +
+    "border:1px solid var(--color-base-300,#d1d5db);" +
+    "box-shadow:0 4px 16px rgba(0,0,0,.12),0 1px 4px rgba(0,0,0,.08);" +
+    "font-size:.8125rem;line-height:1.25;animation:leaf-popover-in .15s ease-out}" +
+    ".leaf-ai-card[data-short]{border-radius:9999px}" +
+    ".leaf-ai-card [data-part=row]{display:flex;align-items:center;gap:.45rem;min-width:0}" +
+    ".leaf-ai-card [data-part=kind]{width:.5rem;height:.5rem;border-radius:9999px;flex-shrink:0;background:#2563eb}" +
+    ".leaf-ai-card [data-part=kind][data-kind=spelling]{background:#dc2626}" +
+    ".leaf-ai-card [data-part=kind][data-kind=style]{background:#d97706}" +
+    ".leaf-ai-card del{opacity:.5;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}" +
+    ".leaf-ai-card [data-part=arrow]{display:flex;opacity:.4;flex-shrink:0}" +
+    ".leaf-ai-card button{font:inherit;border:none;cursor:pointer;display:flex;align-items:center;" +
+    "transition:background .1s,color .1s}" +
+    ".leaf-ai-card button[data-part=apply]{padding:.28rem .65rem;border-radius:9999px;font-weight:600;min-width:0;" +
+    "overflow:hidden;text-overflow:ellipsis;white-space:nowrap;" +
+    "color:var(--color-primary,#3b82f6);background:color-mix(in oklab,var(--color-primary,#3b82f6) 14%,transparent)}" +
+    ".leaf-ai-card button[data-part=apply]:hover{background:color-mix(in oklab,var(--color-primary,#3b82f6) 24%,transparent)}" +
+    ".leaf-ai-card [data-part=actions]{display:flex;align-items:center;margin-left:auto;padding:.125rem;border-radius:9999px;" +
+    "background:color-mix(in oklab,var(--color-base-content,#1f2937) 8%,transparent)}" +
+    ".leaf-ai-card button[data-part=ignore]{padding:.3rem;border-radius:9999px;background:none;" +
+    "color:color-mix(in oklab,var(--color-base-content,#1f2937) 50%,transparent)}" +
+    ".leaf-ai-card button[data-part=ignore]:hover{background:color-mix(in oklab,var(--color-base-content,#1f2937) 12%,transparent);" +
+    "color:var(--color-base-content,#1f2937)}" +
+    ".leaf-ai-card [data-part=reason]{font-size:.75rem;opacity:.65;padding:0 .4rem .1rem .95rem}" +
+    "@keyframes leaf-popover-in{from{opacity:0;transform:translateY(6px) scale(.97)}to{opacity:1;transform:translateY(0) scale(1)}}";
 
   function ensureStyles() {
     if (document.getElementById("leaf-ai-styles")) return;
@@ -349,6 +363,12 @@
       state.card = null;
     }
 
+    var ARROW = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16" fill="currentColor" width="12" height="12"><path fill-rule="evenodd" d="M2 8a.75.75 0 0 1 .75-.75h8.69L8.22 4.03a.75.75 0 0 1 1.06-1.06l4.5 4.5a.75.75 0 0 1 0 1.06l-4.5 4.5a.75.75 0 0 1-1.06-1.06l3.22-3.22H2.75A.75.75 0 0 1 2 8Z" clip-rule="evenodd"/></svg>';
+    var CROSS = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16" fill="currentColor" width="13" height="13"><path d="M6.28 5.22a.75.75 0 0 0-1.06 1.06L6.94 8l-1.72 1.72a.75.75 0 1 0 1.06 1.06L8 9.06l1.72 1.72a.75.75 0 1 0 1.06-1.06L9.06 8l1.72-1.72a.75.75 0 0 0-1.06-1.06L8 6.94 6.28 5.22Z"/></svg>';
+
+    // One pill: the kind's dot, the words struck out, the fix (pressing it
+    // applies it) and a cross to ignore; the reason, when there is one,
+    // under it.
     function openCard(item, rect) {
       closeCard();
       ensureStyles();
@@ -357,37 +377,32 @@
       card.className = "leaf-ai-card";
       card.setAttribute("role", "dialog");
       card.setAttribute("data-leaf-ai-card", item.id);
-      var kind = document.createElement("div");
+      var row = document.createElement("div");
+      row.setAttribute("data-part", "row");
+      var kind = document.createElement("span");
       kind.setAttribute("data-part", "kind");
       kind.setAttribute("data-kind", item.kind);
-      kind.textContent = str(item.kind) || item.kind;
-      var fix = document.createElement("div");
-      fix.setAttribute("data-part", "fix");
+      kind.title = str(item.kind) || item.kind;
+      kind.setAttribute("aria-label", kind.title);
       var del = document.createElement("del");
       del.textContent = item.text;
-      fix.appendChild(del);
-      fix.appendChild(document.createTextNode(" → "));
-      var strong = document.createElement("strong");
-      strong.textContent = d.replacement === "" ? str("remove") : d.replacement;
-      fix.appendChild(strong);
-      card.appendChild(kind);
-      card.appendChild(fix);
-      if (d.reason) {
-        var why = document.createElement("div");
-        why.setAttribute("data-part", "reason");
-        why.textContent = d.reason;
-        card.appendChild(why);
-      }
-      var buttons = document.createElement("div");
-      buttons.setAttribute("data-part", "buttons");
+      var arrow = document.createElement("span");
+      arrow.setAttribute("data-part", "arrow");
+      arrow.innerHTML = ARROW;
       var apply = document.createElement("button");
       apply.type = "button";
       apply.setAttribute("data-part", "apply");
-      apply.textContent = str("apply");
+      apply.title = str("apply");
+      apply.textContent = d.replacement === "" ? str("remove") : d.replacement;
+      var actions = document.createElement("span");
+      actions.setAttribute("data-part", "actions");
       var ignore = document.createElement("button");
       ignore.type = "button";
       ignore.setAttribute("data-part", "ignore");
-      ignore.textContent = str("ignore");
+      ignore.title = str("ignore");
+      ignore.setAttribute("aria-label", str("ignore"));
+      ignore.innerHTML = CROSS;
+      actions.appendChild(ignore);
       [apply, ignore].forEach(function (b) {
         b.addEventListener("mousedown", function (e) { e.preventDefault(); });
       });
@@ -400,13 +415,24 @@
         state.ignored[issueKey(d.text, { quote: item.text, replacement: d.replacement })] = true;
         editor.undecorate(CHECK, item.id);
       });
-      buttons.appendChild(apply);
-      buttons.appendChild(ignore);
-      card.appendChild(buttons);
+      row.appendChild(kind);
+      row.appendChild(del);
+      row.appendChild(arrow);
+      row.appendChild(apply);
+      row.appendChild(actions);
+      card.appendChild(row);
+      if (d.reason) {
+        var why = document.createElement("div");
+        why.setAttribute("data-part", "reason");
+        why.textContent = d.reason;
+        card.appendChild(why);
+      } else {
+        card.setAttribute("data-short", "");
+      }
       document.body.appendChild(card);
       var vw = window.innerWidth || document.documentElement.clientWidth || 0;
       var vh = window.innerHeight || document.documentElement.clientHeight || 0;
-      var top = rect.bottom + 6;
+      var top = rect.bottom + 8;
       if (vh && top + card.offsetHeight > vh - 4) top = Math.max(4, rect.top - card.offsetHeight - 6);
       card.style.top = top + "px";
       card.style.left = Math.max(4, Math.min(rect.left, vw - card.offsetWidth - 4)) + "px";
