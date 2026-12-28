@@ -45,6 +45,8 @@
 
   // The decoration set of a check, and its look per kind.
   var CHECK = "leaf_ai_check";
+  // The words the open card is about, drawn over their underline.
+  var ACTIVE = "leaf_ai_active";
   var KINDS = { spelling: 1, grammar: 1, punctuation: 1, style: 1 };
   var MAX_CHECK_TEXT = 40000;
 
@@ -94,6 +96,9 @@
     ".leaf-ai-card button[data-part=ignore]:hover{background:color-mix(in oklab,var(--color-base-content,#1f2937) 12%,transparent);" +
     "color:var(--color-base-content,#1f2937)}" +
     ".leaf-ai-card [data-part=reason]{font-size:.75rem;opacity:.65;padding:0 .4rem .1rem .95rem}" +
+    "::highlight(leaf-leaf_ai_active-spelling){background-color:rgba(220,38,38,.22);text-decoration:underline wavy #dc2626;text-decoration-skip-ink:none;text-underline-offset:3px}" +
+    "::highlight(leaf-leaf_ai_active-grammar),::highlight(leaf-leaf_ai_active-punctuation){background-color:rgba(37,99,235,.22);text-decoration:underline wavy #2563eb;text-decoration-skip-ink:none;text-underline-offset:3px}" +
+    "::highlight(leaf-leaf_ai_active-style){background-color:rgba(217,119,6,.22);text-decoration:underline wavy #d97706;text-decoration-skip-ink:none;text-underline-offset:3px}" +
     "@keyframes leaf-popover-in{from{opacity:0;transform:translateY(6px) scale(.97)}to{opacity:1;transform:translateY(0) scale(1)}}";
 
   function ensureStyles() {
@@ -356,6 +361,7 @@
 
     function closeCard() {
       if (!state.card) return;
+      editor.undecorate(ACTIVE);
       state.card.el.remove();
       document.removeEventListener("mousedown", state.card.outside, true);
       document.removeEventListener("keydown", state.card.escape, true);
@@ -377,6 +383,7 @@
       card.className = "leaf-ai-card";
       card.setAttribute("role", "dialog");
       card.setAttribute("data-leaf-ai-card", item.id);
+      editor.decorate(ACTIVE, [{ id: item.id, block: item.block, start: item.start, end: item.end, kind: item.kind }]);
       var row = document.createElement("div");
       row.setAttribute("data-part", "row");
       var kind = document.createElement("span");

@@ -91,10 +91,16 @@ test("a press shows the card; Apply puts the fix in, the other underline stays",
   assert.equal(card.querySelector("del").textContent, "clints");
   assert.equal(card.querySelector("[data-part=apply]").textContent, "clients", "the fix is the button");
   assert.equal(card.hasAttribute("data-short"), false);
+  const active = () => {
+    const h = window.CSS.highlights.get("leaf-leaf_ai_active-spelling");
+    return h ? h.ranges.map((r) => r.toString()) : [];
+  };
+  assert.deepEqual(active(), ["clints"], "the words of the open card stand out");
   assert.equal(card.querySelector("[data-part=reason]").textContent, "Misspelt.");
   card.querySelector("[data-part=apply]").click();
   assert.equal(blocks(e)[0].innerHTML, "Teh <strong>clients</strong> wasnt sure.");
   assert.equal(document.querySelector(".leaf-ai-card"), null);
+  assert.deepEqual(active(), [], "and stop when it closes");
   assert.deepEqual(painted("grammar"), ["wasnt"]);
   assert.deepEqual(painted("spelling"), []);
   e.cleanup();
