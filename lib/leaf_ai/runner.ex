@@ -105,7 +105,9 @@ defmodule LeafAI.Runner do
       {:error, :crashed}
   end
 
-  # About 6 000 characters to a part, whole blocks.
+  # About 2 000 characters to a part, whole blocks: the answer to a text
+  # full of mistakes is longer than the text, and must fit the model's
+  # answer limit (cut off, only the issues that came through whole count).
   defp chunks(blocks) do
     blocks
     |> Enum.chunk_while(
@@ -113,7 +115,7 @@ defmodule LeafAI.Runner do
       fn block, {acc, size} ->
         len = String.length(block.text)
 
-        if acc != [] and size + len > 6_000,
+        if acc != [] and size + len > 2_000,
           do: {:cont, Enum.reverse(acc), {[block], len}},
           else: {:cont, {[block | acc], size + len}}
       end,

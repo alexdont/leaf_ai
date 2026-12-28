@@ -131,7 +131,7 @@ defmodule LeafAI.CheckTest do
   end
 
   test "a long text is asked in parts and the issues put together" do
-    blocks = for n <- 0..3, do: %{"block" => n, "text" => "Teh " <> String.duplicate("b", 2_500)}
+    blocks = for n <- 0..3, do: %{"block" => n, "text" => "Teh " <> String.duplicate("b", 900)}
     test = self()
 
     connector = fn req, _messages ->
@@ -181,5 +181,19 @@ defmodule LeafAI.CheckTest do
 
     assert %{"id" => "check", "check" => true} =
              Enum.find(config["actions"], &(&1["id"] == "check"))
+  end
+
+  test "an answer cut off by the token limit keeps the issues that came through whole" do
+    blocks = [%{block: 0, text: "Teh cat wasnt {here}."}]
+
+    cut =
+      ~s({"issues": [{"block": 0, "quote": "Teh", "replacement": "The", "reason": "a \\"quoted\\" } brace"}, ) <>
+        ~s({"block": 0, "quote": "{here}", "replacement": "here", "reason": "x"}, ) <>
+        ~s({"block": 0, "quote": "wasnt", "replacement": "wasn't", "reason": "Wrong word: a comp)
+
+    assert {:ok, issues} = Prompt.parse_issues(cut, blocks)
+    assert Enum.map(issues, & &1["quote"]) == ["Teh", "{here}"]
+    assert hd(issues)["reason"] == ~s(a "quoted" } brace)
+    assert {:error, :unreadable} = Prompt.parse_issues(~s({"issues": [{"block": 0, "quo), blocks)
   end
 end

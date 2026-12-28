@@ -78,7 +78,7 @@ defmodule LeafAI.Prompt do
   - "quote": the wrong words, copied character for character from that block,
     as few as possible (a word or two) but enough to be unique in the block
   - "replacement": the corrected words for the quote ("" to delete them)
-  - "reason": one short sentence, in the block's own language
+  - "reason": a few words (at most ten), in the block's own language
   - "kind": "spelling", "grammar", "punctuation" or "style"
 
   Answer with JSON only, no code fence: {"issues": [...]}. With no mistakes,
@@ -159,9 +159,65 @@ defmodule LeafAI.Prompt do
          {:ok, decoded} <- JSON.decode(binary_part(cleaned, from, to - from + 1)) do
       {:ok, decoded}
     else
-      _ -> {:error, :unreadable}
+      _ -> salvage(cleaned)
     end
   end
+
+  # An answer cut off by the model's token limit: the issues that came
+  # through whole, each a complete `{...}` inside the list.
+  defp salvage(text) do
+    case :binary.match(text, "[") do
+      {at, 1} ->
+        rest = binary_part(text, at + 1, byte_size(text) - at - 1)
+        found = rest |> objects() |> Enum.reverse()
+        if found == [], do: {:error, :unreadable}, else: {:ok, found}
+
+      :nomatch ->
+        {:error, :unreadable}
+    end
+  end
+
+  # Walks the text, keeping each top-level object that decodes. `cur` is
+  # the open object's text so far (nil outside one), `depth` its nesting;
+  # inside a JSON string (`:str`, `:esc` after a backslash) braces do not
+  # count.
+  defp objects(text), do: objects(text, [], 0, nil, :out)
+
+  defp objects(<<>>, acc, _depth, _cur, _state), do: acc
+
+  defp objects(<<c::utf8, rest::binary>>, acc, depth, cur, :esc),
+    do: objects(rest, acc, depth, add(cur, c), :str)
+
+  defp objects(<<?\\, rest::binary>>, acc, depth, cur, :str),
+    do: objects(rest, acc, depth, add(cur, ?\\), :esc)
+
+  defp objects(<<?", rest::binary>>, acc, depth, cur, :str),
+    do: objects(rest, acc, depth, add(cur, ?"), :out)
+
+  defp objects(<<?", rest::binary>>, acc, depth, cur, :out),
+    do: objects(rest, acc, depth, add(cur, ?"), :str)
+
+  defp objects(<<?{, rest::binary>>, acc, depth, cur, :out),
+    do: objects(rest, acc, depth + 1, add(cur || "", ?{), :out)
+
+  defp objects(<<?}, rest::binary>>, acc, 1, cur, :out) do
+    case JSON.decode(add(cur, ?})) do
+      {:ok, %{} = object} -> objects(rest, [object | acc], 0, nil, :out)
+      _ -> objects(rest, acc, 0, nil, :out)
+    end
+  end
+
+  defp objects(<<?}, rest::binary>>, acc, depth, cur, :out) when depth > 1,
+    do: objects(rest, acc, depth - 1, add(cur, ?}), :out)
+
+  defp objects(<<c::utf8, rest::binary>>, acc, depth, cur, state),
+    do: objects(rest, acc, depth, add(cur, c), state)
+
+  defp objects(<<_, rest::binary>>, acc, depth, cur, state),
+    do: objects(rest, acc, depth, cur, state)
+
+  defp add(nil, _c), do: nil
+  defp add(cur, c), do: <<cur::binary, c::utf8>>
 
   defp issue(%{"block" => block, "quote" => quote} = raw, texts) when is_binary(quote) do
     block = to_block(block)
