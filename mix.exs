@@ -13,7 +13,7 @@ defmodule LeafAI.MixProject do
       deps: deps(),
       name: "LeafAI",
       description:
-        "AI writing helper for the Leaf editor: actions on a paragraph while the writer keeps typing, with any OpenAI-compatible API or phoenix_kit_ai",
+        "AI writing helper for the Leaf editor: rewrite actions on a paragraph while the writer keeps typing, and a grammar check with underlines and fixes, with any OpenAI-compatible API or phoenix_kit_ai",
       package: package(),
       docs: docs(),
       source_url: @source_url,
