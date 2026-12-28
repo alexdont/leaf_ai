@@ -54,18 +54,36 @@
   var editors = {};
 
   var CSS =
-    ".leaf-ai-menu{position:fixed;z-index:50;min-width:13rem;max-width:20rem;padding:.25rem;" +
-    "border-radius:.5rem;border:1px solid var(--color-base-300,#e5e7eb);" +
+    // The menu: Leaf's own (its slash menu), the ask box its search row.
+    ".leaf-ai-menu{position:fixed;z-index:9999;min-width:14.5rem;max-width:19rem;padding:.25rem;border-radius:.6rem;" +
     "background:var(--color-base-100,#fff);color:var(--color-base-content,#1f2937);" +
-    "box-shadow:0 8px 24px rgba(0,0,0,.12);font:400 .875rem/1.25 ui-sans-serif,system-ui,sans-serif}" +
-    ".leaf-ai-menu button{display:block;width:100%;text-align:left;padding:.4rem .6rem;border:0;" +
-    "border-radius:.375rem;background:transparent;color:inherit;font:inherit;cursor:pointer}" +
-    ".leaf-ai-menu button:hover,.leaf-ai-menu button:focus-visible{background:var(--color-base-200,#f3f4f6);outline:none}" +
-    ".leaf-ai-menu form{display:flex;gap:.25rem;padding:.25rem}" +
-    ".leaf-ai-menu input{flex:1;min-width:0;padding:.35rem .5rem;border-radius:.375rem;" +
-    "border:1px solid var(--color-base-300,#d1d5db);background:transparent;color:inherit;font:inherit}" +
-    ".leaf-ai-menu form button{width:auto;flex:none;background:#7c3aed;color:#fff}" +
-    ".leaf-ai-menu form button:hover{background:#6d28d9}" +
+    "border:1px solid color-mix(in oklab,var(--color-base-content,#1f2937) 14%,transparent);" +
+    "box-shadow:0 10px 28px -6px rgba(0,0,0,.18),0 4px 10px -4px rgba(0,0,0,.08);" +
+    "font-family:inherit;font-size:.85rem;animation:leaf-popover-in .12s ease-out}" +
+    ".leaf-ai-menu form{display:flex;align-items:center;gap:.4rem;margin:-.25rem -.25rem .25rem;padding:.3rem .3rem .3rem .6rem;" +
+    "border-bottom:1px solid color-mix(in oklab,var(--color-base-content,#1f2937) 10%,transparent);font-size:.8rem}" +
+    ".leaf-ai-menu form:only-child{margin-bottom:-.25rem;border-bottom:0}" +
+    ".leaf-ai-menu [data-part=spark]{display:flex;color:var(--color-primary,#3b82f6);flex-shrink:0}" +
+    ".leaf-ai-menu input{flex:1;min-width:0;padding:.2rem 0;border:0;outline:none;background:transparent;color:inherit;font:inherit}" +
+    ".leaf-ai-menu input::placeholder{color:inherit;opacity:.45}" +
+    ".leaf-ai-menu form button{display:flex;align-items:center;justify-content:center;width:1.6rem;height:1.6rem;flex-shrink:0;" +
+    "border:0;border-radius:9999px;cursor:pointer;color:var(--color-primary,#3b82f6);" +
+    "background:color-mix(in oklab,var(--color-primary,#3b82f6) 14%,transparent);transition:background .1s}" +
+    ".leaf-ai-menu form button:hover{background:color-mix(in oklab,var(--color-primary,#3b82f6) 24%,transparent)}" +
+    ".leaf-ai-menu [data-leaf-ai-run]{display:flex;align-items:center;gap:.55rem;width:100%;padding:.36rem .5rem;" +
+    "border:0;border-radius:.42rem;background:transparent;color:inherit;text-align:left;font:inherit;line-height:1.25;cursor:pointer}" +
+    ".leaf-ai-menu [data-leaf-ai-run]:hover,.leaf-ai-menu [data-leaf-ai-run]:focus-visible{outline:none;" +
+    "background:color-mix(in oklab,var(--color-primary,#3b82f6) 13%,transparent)}" +
+    ".leaf-ai-menu [data-part=badge]{display:inline-flex;align-items:center;justify-content:center;flex-shrink:0;" +
+    "width:1.55rem;height:1.55rem;border-radius:.35rem;font-size:.66rem;font-weight:700;" +
+    "background:color-mix(in oklab,var(--color-base-content,#1f2937) 7%,transparent);" +
+    "color:color-mix(in oklab,var(--color-base-content,#1f2937) 80%,transparent)}" +
+    ".leaf-ai-menu [data-leaf-ai-run]:hover [data-part=badge],.leaf-ai-menu [data-leaf-ai-run]:focus-visible [data-part=badge]{" +
+    "background:color-mix(in oklab,var(--color-primary,#3b82f6) 18%,transparent);color:var(--color-primary,#3b82f6)}" +
+    ".leaf-ai-menu [data-part=label]{flex:1;min-width:0;font-weight:500}" +
+    ".leaf-ai-menu kbd{font:inherit;font-size:.7rem;opacity:.45;white-space:nowrap}" +
+    "@media (hover:none){.leaf-ai-menu kbd{display:none}}" +
+    ".leaf-ai-menu [data-part=sep]{height:1px;margin:.25rem .15rem;background:color-mix(in oklab,var(--color-base-content,#1f2937) 10%,transparent)}" +
     "::highlight(leaf-leaf_ai_check-spelling){text-decoration:underline wavy #dc2626;text-decoration-skip-ink:none;text-underline-offset:3px;background-color:rgba(220,38,38,.07)}" +
     "::highlight(leaf-leaf_ai_check-grammar),::highlight(leaf-leaf_ai_check-punctuation){text-decoration:underline wavy #2563eb;text-decoration-skip-ink:none;text-underline-offset:3px;background-color:rgba(37,99,235,.07)}" +
     "::highlight(leaf-leaf_ai_check-style){text-decoration:underline wavy #d97706;text-decoration-skip-ink:none;text-underline-offset:3px;background-color:rgba(217,119,6,.07)}" +
@@ -472,6 +490,36 @@
       state.menu = null;
     }
 
+    var SVG = function (d) {
+      return '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16" fill="currentColor" width="14" height="14">' + d + "</svg>";
+    };
+    // A badge per known action; any other shows its label's first letter.
+    var ICONS = {
+      fix: SVG('<path fill-rule="evenodd" d="M12.416 3.376a.75.75 0 0 1 .208 1.04l-5 7.5a.75.75 0 0 1-1.154.114l-3-3a.75.75 0 0 1 1.06-1.06l2.353 2.353 4.493-6.74a.75.75 0 0 1 1.04-.207Z" clip-rule="evenodd"/>'),
+      improve: SVG('<path d="M7.53 1.282a.5.5 0 0 1 .94 0l.478 1.306a7.492 7.492 0 0 0 4.464 4.464l1.305.478a.5.5 0 0 1 0 .94l-1.305.478a7.492 7.492 0 0 0-4.464 4.464l-.478 1.305a.5.5 0 0 1-.94 0l-.478-1.305a7.492 7.492 0 0 0-4.464-4.464L1.282 8.47a.5.5 0 0 1 0-.94l1.306-.478a7.492 7.492 0 0 0 4.464-4.464L7.53 1.282Z"/>'),
+      shorter: SVG('<path fill-rule="evenodd" d="M2 4.75A.75.75 0 0 1 2.75 4h10.5a.75.75 0 0 1 0 1.5H2.75A.75.75 0 0 1 2 4.75Zm0 3.5A.75.75 0 0 1 2.75 7.5h10.5a.75.75 0 0 1 0 1.5H2.75A.75.75 0 0 1 2 8.25Zm0 3.5a.75.75 0 0 1 .75-.75h5.5a.75.75 0 0 1 0 1.5h-5.5a.75.75 0 0 1-.75-.75Z" clip-rule="evenodd"/>'),
+      formal: SVG('<path fill-rule="evenodd" d="M6 3.5A1.5 1.5 0 0 1 7.5 2h1A1.5 1.5 0 0 1 10 3.5V4h2.5A1.5 1.5 0 0 1 14 5.5v6a1.5 1.5 0 0 1-1.5 1.5h-9A1.5 1.5 0 0 1 2 11.5v-6A1.5 1.5 0 0 1 3.5 4H6v-.5Zm2.5 0V4h-1v-.5h1Z" clip-rule="evenodd"/>')
+    };
+    var SPARK = SVG('<path d="M7.53 1.282a.5.5 0 0 1 .94 0l.478 1.306a7.492 7.492 0 0 0 4.464 4.464l1.305.478a.5.5 0 0 1 0 .94l-1.305.478a7.492 7.492 0 0 0-4.464 4.464l-.478 1.305a.5.5 0 0 1-.94 0l-.478-1.305a7.492 7.492 0 0 0-4.464-4.464L1.282 8.47a.5.5 0 0 1 0-.94l1.306-.478a7.492 7.492 0 0 0 4.464-4.464L7.53 1.282Z"/>');
+    var SEND = SVG('<path d="M8 13.25a.75.75 0 0 1-.75-.75V5.56L4.78 8.03a.75.75 0 0 1-1.06-1.06l3.75-3.75a.75.75 0 0 1 1.06 0l3.75 3.75a.75.75 0 1 1-1.06 1.06L8.75 5.56v6.94a.75.75 0 0 1-.75.75Z"/>');
+
+    function badgeFor(action) {
+      var badge = document.createElement("span");
+      badge.setAttribute("data-part", "badge");
+      if (action.check) badge.textContent = "Abc";
+      else if (ICONS[action.id]) badge.innerHTML = ICONS[action.id];
+      else badge.textContent = (action.label || action.id || "?").trim().charAt(0).toUpperCase();
+      return badge;
+    }
+
+    // The key of the shortcut, as the menu shows it.
+    function shortcutLabel() {
+      var key = config().shortcut;
+      if (typeof key !== "string" || !key) return null;
+      var mac = /Mac|iPhone|iPad/.test((navigator && navigator.platform) || "");
+      return (mac ? "⌘" : "Ctrl ") + key.toUpperCase();
+    }
+
     function openMenu(anchor, focusAsk) {
       closeMenu();
       ensureStyles();
@@ -480,36 +528,55 @@
       menu.setAttribute("role", "menu");
       menu.setAttribute("data-leaf-ai-menu-for", editor.id);
       var askInput = null;
-      actions().forEach(function (action) {
-        if (action.menu === false) return;
-        if (action.ask) {
-          var form = document.createElement("form");
-          var input = document.createElement("input");
-          input.type = "text";
-          input.maxLength = MAX_INSTRUCTION;
-          input.placeholder = action.label && action.label !== action.id ? action.label : str("ask_placeholder");
-          input.setAttribute("aria-label", str("ask_placeholder"));
-          var send = document.createElement("button");
-          send.type = "submit";
-          send.textContent = str("send");
-          form.appendChild(input);
-          form.appendChild(send);
-          form.addEventListener("submit", function (e) {
-            e.preventDefault();
-            var text = input.value.trim();
-            if (!text) return;
-            closeMenu();
-            run(action.id, { instruction: text });
-          });
-          menu.appendChild(form);
-          askInput = input;
-          return;
-        }
+      var listed = actions().filter(function (a) { return a.menu !== false; });
+      var first = actions().filter(function (a) { return !a.ask && !a.check; })[0];
+      var keyLabel = shortcutLabel();
+      // The ask box heads the menu, like the slash menu's search.
+      listed.filter(function (a) { return a.ask; }).slice(0, 1).forEach(function (action) {
+        var form = document.createElement("form");
+        var spark = document.createElement("span");
+        spark.setAttribute("data-part", "spark");
+        spark.innerHTML = SPARK;
+        var input = document.createElement("input");
+        input.type = "text";
+        input.maxLength = MAX_INSTRUCTION;
+        input.placeholder = action.label && action.label !== action.id ? action.label : str("ask_placeholder");
+        input.setAttribute("aria-label", str("ask_placeholder"));
+        var send = document.createElement("button");
+        send.type = "submit";
+        send.title = str("send");
+        send.setAttribute("aria-label", str("send"));
+        send.innerHTML = SEND;
+        form.appendChild(spark);
+        form.appendChild(input);
+        form.appendChild(send);
+        form.addEventListener("submit", function (e) {
+          e.preventDefault();
+          var text = input.value.trim();
+          if (!text) return;
+          closeMenu();
+          run(action.id, { instruction: text });
+        });
+        menu.appendChild(form);
+        askInput = input;
+      });
+      var edits = listed.filter(function (a) { return !a.ask && !a.check; });
+      var checks = listed.filter(function (a) { return a.check; });
+      var addItem = function (action) {
         var b = document.createElement("button");
         b.type = "button";
         b.setAttribute("role", "menuitem");
         b.setAttribute("data-leaf-ai-run", action.id);
-        b.textContent = action.label || action.id;
+        b.appendChild(badgeFor(action));
+        var label = document.createElement("span");
+        label.setAttribute("data-part", "label");
+        label.textContent = action.label || action.id;
+        b.appendChild(label);
+        if (keyLabel && first && action.id === first.id) {
+          var kbd = document.createElement("kbd");
+          kbd.textContent = keyLabel;
+          b.appendChild(kbd);
+        }
         // The writer's selection stays in the editor.
         b.addEventListener("mousedown", function (e) { e.preventDefault(); });
         b.addEventListener("click", function (e) {
@@ -518,6 +585,23 @@
           run(action.id);
         });
         menu.appendChild(b);
+      };
+      edits.forEach(addItem);
+      if (edits.length && checks.length) {
+        var sep = document.createElement("div");
+        sep.setAttribute("data-part", "sep");
+        menu.appendChild(sep);
+      }
+      checks.forEach(addItem);
+      // Up and down move between the items (and the ask box).
+      menu.addEventListener("keydown", function (e) {
+        if (e.key !== "ArrowDown" && e.key !== "ArrowUp") return;
+        var stops = Array.prototype.slice.call(menu.querySelectorAll("input, [data-leaf-ai-run]"));
+        if (!stops.length) return;
+        e.preventDefault();
+        var at = stops.indexOf(document.activeElement);
+        var next = e.key === "ArrowDown" ? at + 1 : at - 1;
+        stops[(next + stops.length) % stops.length].focus();
       });
       document.body.appendChild(menu);
       var r = anchor.getBoundingClientRect();

@@ -192,3 +192,19 @@ test("a browser without the Highlight API is told so, and nothing is sent", { sk
   }
   e.cleanup();
 });
+
+test("in the menu a check sits apart, under a rule, with its own badge", { skip }, () => {
+  const e = editor("<p>Text.</p>", { ...CONFIG, actions: [...CONFIG.actions, { id: "mine", label: "rhyme it", menu: true }] });
+  const btn = document.createElement("button");
+  btn.setAttribute("data-leaf-plugin-action", "leaf_ai_menu");
+  btn.setAttribute("data-leaf-plugin", "leaf_ai");
+  btn.setAttribute("data-leaf-plugin-data", '{"menu":true}');
+  e.el.insertBefore(btn, e.el.firstChild);
+  btn.click();
+  const menu = document.querySelector(".leaf-ai-menu");
+  const kids = Array.from(menu.children).map((k) => k.getAttribute("data-leaf-ai-run") || k.getAttribute("data-part"));
+  assert.deepEqual(kids, ["fix", "mine", "sep", "check"]);
+  assert.equal(menu.querySelector('[data-leaf-ai-run="check"] [data-part=badge]').textContent, "Abc");
+  assert.equal(menu.querySelector('[data-leaf-ai-run="mine"] [data-part=badge]').textContent, "R");
+  e.cleanup();
+});

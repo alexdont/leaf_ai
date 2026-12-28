@@ -163,10 +163,21 @@ test("the menu button opens the menu: menu actions run, the ask box sends", { sk
   const menu = document.querySelector(".leaf-ai-menu");
   assert.ok(menu);
   assert.deepEqual(
-    Array.from(menu.querySelectorAll("[data-leaf-ai-run]")).map((b) => b.textContent),
+    Array.from(menu.querySelectorAll("[data-leaf-ai-run] [data-part=label]")).map((b) => b.textContent),
     ["Fix"],
     "German is a button only"
   );
+  const fix = menu.querySelector('[data-leaf-ai-run="fix"]');
+  assert.ok(fix.querySelector("[data-part=badge] svg"), "a known action has its icon");
+  assert.match(fix.querySelector("kbd").textContent, /J$/, "the shortcut is shown on the action it runs");
+  assert.equal(menu.firstElementChild.tagName, "FORM", "the ask box heads the menu");
+  // Down from the ask box reaches the items, and wraps round.
+  menu.querySelector("input").focus();
+  const down = () => menu.dispatchEvent(new window.KeyboardEvent("keydown", { key: "ArrowDown", bubbles: true, cancelable: true }));
+  down();
+  assert.equal(document.activeElement, fix);
+  down();
+  assert.equal(document.activeElement, menu.querySelector("input"));
   // The ask box: the focus leaves the editor; the paragraph last in is used.
   const input = menu.querySelector("input");
   input.focus();
