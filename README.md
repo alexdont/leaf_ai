@@ -99,6 +99,20 @@ Safari and Firefox); an older browser is told it can't show them, and nothing is
 - A function `fn request, messages -> {:ok, markdown} | {:error, message} end`,
   or your own module implementing `LeafAI.Connector`.
 
+### What leaves the page, and what is kept
+
+Every action sends the writer's text to the model's provider: the
+paragraph (or selected blocks) with some text around it for an edit, and
+every paragraph that changed for a grammar check. LeafAI itself keeps
+nothing: no text is logged or stored.
+
+**phoenix_kit_ai keeps a copy.** Its usage log stores each request and
+answer in full, so with `LeafAI.Connector.PhoenixKitAI` what people write
+(for a grammar check, most of the document) is saved in your database,
+next to the call's tokens and cost. Tell your writers if that matters
+for them, and clear the log as your policy needs. The OpenAI connector
+and your own functions store nothing unless you make them.
+
 ### Your own UI
 
 A prompt box, a command palette or a shortcut of your own can run an

@@ -291,7 +291,8 @@
     // go to the server. Nothing is locked: the writer goes on.
     function check(action) {
       if (state.check) return null;
-      if (!(window.CSS && window.CSS.highlights && typeof window.Highlight === "function")) {
+      // The browser draws the underlines, and Leaf 0.18 places them.
+      if (typeof editor.decorate !== "function" || !(window.CSS && window.CSS.highlights && typeof window.Highlight === "function")) {
         editor.note(null, str("unsupported"));
         return null;
       }

@@ -16,6 +16,10 @@ defmodule LeafAI.Connector.PhoenixKitAI do
 
   LeafAI does not depend on phoenix_kit_ai: this connector works when the
   host has it, and says so when it does not.
+
+  phoenix_kit_ai's usage log stores each request and answer in full: the
+  writer's text (for a grammar check, most of the document) is kept in
+  your database with the call.
   """
 
   @behaviour LeafAI.Connector
