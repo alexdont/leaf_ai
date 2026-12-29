@@ -99,6 +99,35 @@ Safari and Firefox); an older browser is told it can't show them, and nothing is
 - A function `fn request, messages -> {:ok, markdown} | {:error, message} end`,
   or your own module implementing `LeafAI.Connector`.
 
+### With PhoenixKit
+
+A PhoenixKit app already loads Leaf's script, so of the installation it
+needs the dep and the `leaf_ai.js` import only (before or after Leaf's,
+either works). An admin adds an endpoint in phoenix_kit_ai (provider key and
+model); the page names it and says who is asking:
+
+```elixir
+alias PhoenixKit.Users.Auth.Scope
+
+def handle_info({:leaf_plugin, %{plugin: "leaf_ai"} = message}, socket) do
+  scope = socket.assigns.phoenix_kit_current_scope
+
+  LeafAI.handle(message,
+    actions: @ai_actions,
+    allow: Scope.has_role?(scope, "Admin"),
+    connector:
+      {LeafAI.Connector.PhoenixKitAI,
+       endpoint: "Writing helper", user_uuid: Scope.user_uuid(scope)}
+  )
+
+  {:noreply, socket}
+end
+```
+
+The editor is the one in [Use](#use). `user_uuid` puts the call on that
+person in phoenix_kit_ai's limits and usage log; `allow:` is whatever rule
+your app has for who may spend on AI.
+
 ### What leaves the page, and what is kept
 
 Every action sends the writer's text to the model's provider: the
