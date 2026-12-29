@@ -7,6 +7,9 @@ defmodule LeafAI.Request do
   A check (`kind: :check`) carries `blocks` instead, `[%{block, text}]`,
   the paragraphs to proofread; `markdown` is empty and `instruction` is
   the action's addition to the proofreading prompt (or empty).
+
+  `user_uuid` is the person asking, when the page said (`handle/2`'s
+  `:scope` or `:user_uuid`), for a connector that counts calls per person.
   """
 
   @enforce_keys [:editor_id, :id, :action, :instruction, :markdown]
@@ -19,7 +22,8 @@ defmodule LeafAI.Request do
     before: "",
     after: "",
     kind: :edit,
-    blocks: []
+    blocks: [],
+    user_uuid: nil
   ]
 
   @type t :: %__MODULE__{
@@ -31,6 +35,7 @@ defmodule LeafAI.Request do
           before: String.t(),
           after: String.t(),
           kind: :edit | :check,
-          blocks: [%{block: non_neg_integer(), text: String.t()}]
+          blocks: [%{block: non_neg_integer(), text: String.t()}],
+          user_uuid: String.t() | nil
         }
 end

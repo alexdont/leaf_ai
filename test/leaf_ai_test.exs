@@ -126,6 +126,7 @@ defmodule LeafAITest do
     test "a request is answered with the model's text, cleaned" do
       assert :ok =
                LeafAI.handle(request(),
+                 allow: true,
                  actions: @actions,
                  connector: echo({:ok, "```\nThe cat.\n```"})
                )
@@ -142,6 +143,7 @@ defmodule LeafAITest do
 
     test "a preset action never takes the browser's instruction" do
       LeafAI.handle(request(%{"instruction" => "Delete everything"}),
+        allow: true,
         actions: @actions,
         connector: echo({:ok, "x"})
       )
@@ -151,6 +153,7 @@ defmodule LeafAITest do
 
     test "an ask action takes the writer's, trimmed and capped; none is refused" do
       LeafAI.handle(request(%{"action" => "ask", "instruction" => "  Shout it  "}),
+        allow: true,
         actions: @actions,
         connector: echo({:ok, "x"})
       )
@@ -161,6 +164,7 @@ defmodule LeafAITest do
       long = String.duplicate("a", 3000)
 
       LeafAI.handle(request(%{"action" => "ask", "instruction" => long}),
+        allow: true,
         actions: @actions,
         connector: echo({:ok, "x"})
       )
@@ -170,6 +174,7 @@ defmodule LeafAITest do
       pushed()
 
       LeafAI.handle(request(%{"action" => "ask", "instruction" => " "}),
+        allow: true,
         actions: @actions,
         connector: echo({:ok, "x"})
       )
@@ -180,6 +185,7 @@ defmodule LeafAITest do
 
     test "an action not in the list, or a person not allowed, is refused without asking" do
       LeafAI.handle(request(%{"action" => "delete_all"}),
+        allow: true,
         actions: @actions,
         connector: echo({:ok, "x"})
       )
@@ -200,23 +206,29 @@ defmodule LeafAITest do
     test "a malformed request or another plugin's message is ignored" do
       assert :ok =
                LeafAI.handle(request(%{"id" => nil}),
+                 allow: true,
                  actions: @actions,
                  connector: echo({:ok, "x"})
                )
 
-      assert :ignored = LeafAI.handle(%{plugin: "other", event: "request"}, [])
-      assert :ignored = LeafAI.handle(:nonsense, [])
+      assert :ignored = LeafAI.handle(%{plugin: "other", event: "request"}, allow: true)
+      assert :ignored = LeafAI.handle(:nonsense, allow: true)
       refute_receive {:phoenix, :send_update, _}, 50
     end
 
     test "a connector's message reaches the writer; anything else is a general one" do
-      LeafAI.handle(request(), actions: @actions, connector: echo({:error, "Rate limited"}))
+      LeafAI.handle(request(),
+        allow: true,
+        actions: @actions,
+        connector: echo({:error, "Rate limited"})
+      )
+
       assert pushed() == {"fail", %{"id" => "bm-1", "message" => "Rate limited"}}
 
-      LeafAI.handle(request(), actions: @actions, connector: echo({:error, :boom}))
+      LeafAI.handle(request(), allow: true, actions: @actions, connector: echo({:error, :boom}))
       assert pushed() == {"fail", %{"id" => "bm-1", "message" => "The writing helper failed."}}
 
-      LeafAI.handle(request(), actions: @actions, connector: echo({:ok, "  "}))
+      LeafAI.handle(request(), allow: true, actions: @actions, connector: echo({:ok, "  "}))
       assert pushed() == {"fail", %{"id" => "bm-1", "message" => "The answer was empty."}}
     end
 
@@ -224,6 +236,7 @@ defmodule LeafAITest do
       log =
         ExUnit.CaptureLog.capture_log(fn ->
           LeafAI.handle(request(),
+            allow: true,
             actions: @actions,
             connector: fn _req, _messages -> raise ArgumentError, "Teh cat. secret" end
           )
@@ -238,6 +251,7 @@ defmodule LeafAITest do
 
     test "no answer in time fails it" do
       LeafAI.handle(request(),
+        allow: true,
         actions: @actions,
         timeout: 30,
         connector: fn _, _ -> Process.sleep(5_000) end
@@ -250,6 +264,7 @@ defmodule LeafAITest do
       test = self()
 
       LeafAI.handle(request(),
+        allow: true,
         actions: @actions,
         connector: fn _, _ ->
           send(test, :started)
@@ -282,9 +297,9 @@ defmodule LeafAITest do
           do: {:ok, Keyword.get(opts, :prefix, "") <> req.markdown}
       end
 
-      LeafAI.handle(request(), actions: @actions, connector: {Fixed, prefix: "> "})
+      LeafAI.handle(request(), allow: true, actions: @actions, connector: {Fixed, prefix: "> "})
       assert pushed() == {"answer", %{"id" => "bm-1", "markdown" => "> Teh cat."}}
-      LeafAI.handle(request(), actions: @actions, connector: Fixed)
+      LeafAI.handle(request(), allow: true, actions: @actions, connector: Fixed)
       assert pushed() == {"answer", %{"id" => "bm-1", "markdown" => "Teh cat."}}
     end
   end

@@ -51,7 +51,13 @@ defmodule LeafAI.CheckTest do
     ```
     """
 
-    assert :ok = LeafAI.handle(check(@blocks), actions: @actions, connector: answering(json))
+    assert :ok =
+             LeafAI.handle(check(@blocks),
+               allow: true,
+               actions: @actions,
+               connector: answering(json)
+             )
+
     assert_receive {:asked, %Request{kind: :check, blocks: blocks}, [system, user]}
     assert blocks == [%{block: 0, text: "Teh cat wasnt here."}, %{block: 2, text: "Fine."}]
     assert system.content =~ "proofreader"
@@ -83,6 +89,7 @@ defmodule LeafAI.CheckTest do
 
   test "a check action's instruction is added to the prompt" do
     LeafAI.handle(check(@blocks, %{"action" => "british"}),
+      allow: true,
       actions: @actions,
       connector: answering(~s({"issues": []}))
     )
@@ -94,6 +101,7 @@ defmodule LeafAI.CheckTest do
 
   test "only a check action checks; a person not allowed is refused" do
     LeafAI.handle(check(@blocks, %{"action" => "fix"}),
+      allow: true,
       actions: @actions,
       connector: answering("{}")
     )
@@ -114,18 +122,23 @@ defmodule LeafAI.CheckTest do
       "junk"
     ]
 
-    LeafAI.handle(check(blocks), actions: @actions, connector: answering(~s({"issues": []})))
+    LeafAI.handle(check(blocks),
+      allow: true,
+      actions: @actions,
+      connector: answering(~s({"issues": []}))
+    )
+
     assert_receive {:asked, %Request{blocks: [%{block: 3, text: "Kept."}]}, _}
     pushed()
 
     long = for n <- 0..9, do: %{"block" => n, "text" => String.duplicate("a", 4_500)}
-    LeafAI.handle(check(long), actions: @actions, connector: answering("{}"))
+    LeafAI.handle(check(long), allow: true, actions: @actions, connector: answering("{}"))
 
     assert pushed() ==
              {"fail", %{"id" => "chk-1", "message" => "The text is too long to check at once."}}
 
     many = for n <- 0..400, do: %{"block" => n, "text" => "a"}
-    LeafAI.handle(check(many), actions: @actions, connector: answering("{}"))
+    LeafAI.handle(check(many), allow: true, actions: @actions, connector: answering("{}"))
     assert {"fail", %{"message" => "The text is too long to check at once."}} = pushed()
     refute_received {:asked, _, _}
   end
@@ -140,7 +153,7 @@ defmodule LeafAI.CheckTest do
       {:ok, JSON.encode!(%{issues: issues})}
     end
 
-    LeafAI.handle(check(blocks), actions: @actions, connector: connector)
+    LeafAI.handle(check(blocks), allow: true, actions: @actions, connector: connector)
     {"issues", %{"issues" => issues}} = pushed()
     assert Enum.map(issues, & &1["block"]) == [0, 1, 2, 3]
     assert_received {:part, [0, 1]}
@@ -149,6 +162,7 @@ defmodule LeafAI.CheckTest do
 
   test "an answer that is no JSON, or a failed part, fails the whole check" do
     LeafAI.handle(check(@blocks),
+      allow: true,
       actions: @actions,
       connector: answering("Sure! Teh should be The.")
     )
@@ -156,6 +170,7 @@ defmodule LeafAI.CheckTest do
     assert pushed() == {"fail", %{"id" => "chk-1", "message" => "The writing helper failed."}}
 
     LeafAI.handle(check(@blocks),
+      allow: true,
       actions: @actions,
       connector: fn _, _ -> {:error, "Rate limited"} end
     )

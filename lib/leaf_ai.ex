@@ -12,37 +12,37 @@ defmodule LeafAI do
 
   ## Setup
 
-  1. Load the plugin script after Leaf's, in `assets/js/app.js`:
+  1. Load the plugin script in `assets/js/app.js` (a PhoenixKit app
+     already loads Leaf's, so only the second line):
 
          import "../../deps/leaf/priv/static/assets/leaf.js"
          import "../../deps/leaf_ai/priv/static/assets/leaf_ai.js"
 
-  2. Name the plugin on the editor, with your actions, and put its buttons
-     on the toolbar:
+  2. Configure the actions and the model once (see "Configuration").
 
-         <.leaf_editor
-           id="notes"
-           content={@md}
-           plugins={LeafAI.plugins(@ai_actions)}
-           toolbar_extra={[LeafAI.menu_button(), LeafAI.button("fix", label: "Fix")]}
-         />
+  3. Put it on the editor, for the people who may use it:
 
-     where `@ai_actions` is `LeafAI.default_actions()` or your own list.
+         <.leaf_editor id="notes" content={@md} {LeafAI.editor_attrs(@can_use_ai)} />
 
-  3. Answer in the LiveView:
+  4. Answer in the LiveView:
 
          def handle_info({:leaf_plugin, %{plugin: "leaf_ai"} = message}, socket) do
-           LeafAI.handle(message,
-             actions: socket.assigns.ai_actions,
-             connector: {LeafAI.Connector.OpenAI, api_key: {:env, "OPENAI_API_KEY"}, model: "gpt-4o-mini"}
-           )
-
+           LeafAI.handle(message, allow: socket.assigns.can_use_ai)
            {:noreply, socket}
          end
 
-  Only show the plugin to people who may use it: an editor without the
-  plugin never sends a request, and `handle/2` takes `allow: false` for a
-  person who lost the right since the page loaded.
+     `allow: true` is required: without it the request is refused.
+
+  ## Configuration
+
+      config :leaf_ai,
+        actions: LeafAI.default_actions(),
+        connector: {LeafAI.Connector.OpenAI, api_key: {:env, "OPENAI_API_KEY"}, model: "gpt-4o-mini"}
+
+  Both are defaults: `plugins/2`, `editor_attrs/2` and `handle/2` take
+  `actions:` (and `handle/2` takes `connector:`) to use others on one page.
+  Without config, the actions are `default_actions/0` and there is no
+  connector.
 
   ## Actions
 
@@ -82,6 +82,8 @@ defmodule LeafAI do
   `preventDefault()` answers itself with `answer(id, markdown)` or
   `fail(id, message)`) and `leaf-ai:settled` events.
   """
+
+  require Logger
 
   alias LeafAI.Request
   alias LeafAI.Runner
@@ -162,8 +164,9 @@ defmodule LeafAI do
   def default_actions, do: @default_actions
 
   @doc """
-  The editor's `plugins` value for LeafAI with `actions`. Merge it into
-  yours when the editor runs other plugins too.
+  The editor's `plugins` value for LeafAI with `actions` (default: the
+  configured ones, see "Configuration"). Merge it into yours when the
+  editor runs other plugins too, or use `editor_attrs/2`, which does.
 
   Options:
 
@@ -175,8 +178,19 @@ defmodule LeafAI do
     * `:timeout` — milliseconds the browser waits for an answer (default
       120 000).
   """
+  @spec plugins() :: %{String.t() => map()}
+  def plugins, do: plugins(configured_actions(), [])
+
+  @doc """
+  `plugins/2` with the configured actions (given options), or with
+  `actions` and no options.
+  """
+  @spec plugins([action()] | keyword()) :: %{String.t() => map()}
+  def plugins([{key, _} | _] = opts) when is_atom(key), do: plugins(configured_actions(), opts)
+  def plugins(actions) when is_list(actions), do: plugins(actions, [])
+
   @spec plugins([action()], keyword()) :: %{String.t() => map()}
-  def plugins(actions, opts \\ []) when is_list(actions) do
+  def plugins(actions, opts) when is_list(actions) do
     strings =
       Map.merge(
         @default_strings,
@@ -201,6 +215,72 @@ defmodule LeafAI do
       }
     }
   end
+
+  @doc """
+  The editor's `plugins` and `toolbar_extra` in one, for the person in
+  front of it: with `allowed?` true, the plugin, the menu button and a
+  button for each action kept off the menu (`menu: false`); with anything
+  else, none of it. Spread it on the editor:
+
+      <.leaf_editor id="notes" content={@md} {LeafAI.editor_attrs(@can_use_ai)} />
+
+  Options:
+
+    * `:actions` — instead of the configured ones.
+    * `:plugins` — the editor's other plugins, merged in.
+    * `:toolbar_extra` — the editor's other buttons, put first.
+    * `:menu_button` — options for `menu_button/1`, or `false` for no menu
+      button.
+    * `:shortcut`, `:strings`, `:timeout` — as for `plugins/2`.
+
+  An action's own button takes the options of `button/2` from the
+  action's `:button` key (`button: [label: "DE"]`); its label is the
+  action's otherwise.
+
+  This only decides what is drawn: `handle/2` still needs `allow:`.
+  """
+  @spec editor_attrs(boolean(), keyword()) :: %{plugins: map(), toolbar_extra: [map()]}
+  def editor_attrs(allowed?, opts \\ []) do
+    own_plugins = Keyword.get(opts, :plugins) || %{}
+    own_toolbar = Keyword.get(opts, :toolbar_extra) || []
+
+    if allowed? == true do
+      actions = Keyword.get(opts, :actions) || configured_actions()
+
+      menu =
+        case Keyword.get(opts, :menu_button, []) do
+          false -> []
+          menu_opts -> [menu_button(menu_opts)]
+        end
+
+      buttons =
+        for raw <- actions,
+            [action] <- [normalize_actions([raw])],
+            not action.menu do
+          button(action.id, Keyword.put_new(raw_button_opts(raw), :label, action.label))
+        end
+
+      %{
+        plugins:
+          Map.merge(
+            own_plugins,
+            plugins(actions, Keyword.take(opts, [:shortcut, :strings, :timeout]))
+          ),
+        toolbar_extra: own_toolbar ++ menu ++ buttons
+      }
+    else
+      %{plugins: own_plugins, toolbar_extra: own_toolbar}
+    end
+  end
+
+  defp raw_button_opts(raw) when is_map(raw) do
+    case Map.get(raw, :button, Map.get(raw, "button")) do
+      opts when is_list(opts) -> opts
+      _ -> []
+    end
+  end
+
+  defp raw_button_opts(_), do: []
 
   @doc """
   A `toolbar_extra` button that opens the menu of actions. Options:
@@ -261,11 +341,16 @@ defmodule LeafAI do
 
   Options:
 
-    * `:actions` — required, the same list given to `plugins/2`: only these
-      run, each with its own instruction.
-    * `:connector` — required: `{module, opts}`, a module, or a function
-      of two arguments (see "Connectors").
-    * `:allow` — `false` refuses the request (default `true`).
+    * `:allow` — `true` lets the request run. Anything else refuses it,
+      and so does leaving it out (with a warning in the log), so a page
+      can't open paid calls to everyone by forgetting it.
+    * `:actions` — the same list given to `plugins/2`: only these run,
+      each with its own instruction. Default: the configured ones.
+    * `:connector` — `{module, opts}`, a module, or a function of two
+      arguments (see "Connectors"). Default: the configured one.
+    * `:scope` — the person asking, for a connector that counts calls per
+      person: the request's `user_uuid` is the scope's `user.uuid`
+      (a PhoenixKit scope). `:user_uuid` sets it directly.
     * `:system` — the system prompt, instead of `LeafAI.Prompt.system/0`.
     * `:check_system` — the proofreading prompt of a check, instead of
       `LeafAI.Prompt.check_system/0`.
@@ -276,6 +361,9 @@ defmodule LeafAI do
 
   Returns `:ok`, or `:ignored` for a message that is not LeafAI's.
   """
+  @spec handle(map()) :: :ok | :ignored
+  def handle(message), do: handle(message, [])
+
   @spec handle(map(), keyword()) :: :ok | :ignored
   def handle(message, opts)
 
@@ -284,6 +372,7 @@ defmodule LeafAI do
         opts
       )
       when is_map(payload) do
+    opts = resolve(opts)
     messages = messages(opts)
 
     case build_request(editor_id, payload, opts) do
@@ -303,6 +392,7 @@ defmodule LeafAI do
         opts
       )
       when is_map(payload) do
+    opts = resolve(opts)
     messages = messages(opts)
 
     case build_check(editor_id, payload, opts) do
@@ -353,9 +443,10 @@ defmodule LeafAI do
     found = Enum.find(actions, &(&1.id == action))
 
     cond do
-      Keyword.get(opts, :allow, true) != true -> {:error, :not_allowed, id}
+      not allowed?(opts) -> {:error, :not_allowed, id}
       found == nil -> {:error, :unknown_action, id}
-      true -> with_instruction(found, payload, editor_id, id, markdown)
+      is_nil(opts[:connector]) -> no_connector(id)
+      true -> with_instruction(found, payload, editor_id, id, markdown, opts[:user_uuid])
     end
   end
 
@@ -374,10 +465,11 @@ defmodule LeafAI do
     blocks = check_blocks(blocks)
 
     cond do
-      Keyword.get(opts, :allow, true) != true -> {:error, :not_allowed, id}
+      not allowed?(opts) -> {:error, :not_allowed, id}
       found == nil -> {:error, :unknown_action, id}
       blocks == :too_long -> {:error, :too_long, id}
-      true -> {:ok, check_request(editor_id, id, found, blocks)}
+      is_nil(opts[:connector]) -> no_connector(id)
+      true -> {:ok, %{check_request(editor_id, id, found, blocks) | user_uuid: opts[:user_uuid]}}
     end
   end
 
@@ -409,7 +501,7 @@ defmodule LeafAI do
     }
   end
 
-  defp with_instruction(action, payload, editor_id, id, markdown) do
+  defp with_instruction(action, payload, editor_id, id, markdown, user_uuid) do
     instruction =
       if action.ask do
         case payload["instruction"] do
@@ -431,9 +523,52 @@ defmodule LeafAI do
          instruction: instruction,
          markdown: markdown,
          before: string(payload["before"]),
-         after: string(payload["after"])
+         after: string(payload["after"]),
+         user_uuid: user_uuid
        }}
     end
+  end
+
+  # The options with the configured defaults filled in, and the person.
+  defp resolve(opts) do
+    opts
+    |> Keyword.put_new_lazy(:actions, &configured_actions/0)
+    |> Keyword.put(
+      :connector,
+      Keyword.get(opts, :connector) || Application.get_env(:leaf_ai, :connector)
+    )
+    |> Keyword.put(:user_uuid, Keyword.get(opts, :user_uuid) || scope_user_uuid(opts[:scope]))
+  end
+
+  defp configured_actions, do: Application.get_env(:leaf_ai, :actions) || @default_actions
+
+  defp scope_user_uuid(%{user: %{uuid: uuid}}) when is_binary(uuid), do: uuid
+  defp scope_user_uuid(_), do: nil
+
+  defp allowed?(opts) do
+    case Keyword.fetch(opts, :allow) do
+      {:ok, true} ->
+        true
+
+      {:ok, _} ->
+        false
+
+      :error ->
+        Logger.warning(
+          "[LeafAI] handle/2 was called without :allow, so the request was refused. " <>
+            "Pass allow: true for the people who may use the writing helper."
+        )
+
+        false
+    end
+  end
+
+  defp no_connector(id) do
+    Logger.error(
+      "[LeafAI] no connector: pass :connector to handle/2 or set config :leaf_ai, connector: …"
+    )
+
+    {:error, :failed, id}
   end
 
   defp string(value) when is_binary(value), do: value

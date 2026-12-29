@@ -12,6 +12,8 @@ defmodule LeafAI.Connector.PhoenixKitAI do
       endpoint itself.
     * `:source` — the name the usage log shows (default `"LeafAI"`).
     * `:user_uuid` — whose call it is, for per-person limits and the log.
+      Usually left out: `LeafAI.handle(message, scope: scope)` puts the
+      person on each request, and this connector passes it on.
     * `:complete_options` — more options for `PhoenixKitAI.complete/3`.
 
   LeafAI does not depend on phoenix_kit_ai: this connector works when the
@@ -29,12 +31,13 @@ defmodule LeafAI.Connector.PhoenixKitAI do
   @phoenix_kit_ai PhoenixKitAI
 
   @impl true
-  def complete(_request, messages, opts) do
-    ai = @phoenix_kit_ai
+  def complete(request, messages, opts) do
+    # `:phoenix_kit_ai` (undocumented): a stand-in module, for tests.
+    ai = Keyword.get(opts, :phoenix_kit_ai, @phoenix_kit_ai)
 
     if Code.ensure_loaded?(ai) do
       with {:ok, endpoint} <- resolve(ai, Keyword.get(opts, :endpoint)),
-           {:ok, response} <- ai.complete(endpoint, messages, call_options(opts)),
+           {:ok, response} <- ai.complete(endpoint, messages, call_options(request, opts)),
            {:ok, text} <- ai.extract_content(response) do
         {:ok, text}
       else
@@ -65,13 +68,18 @@ defmodule LeafAI.Connector.PhoenixKitAI do
   defp uuid?(value),
     do: Regex.match?(~r/\A[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\z/i, value)
 
-  defp call_options(opts) do
+  defp call_options(request, opts) do
+    user_uuid = opts[:user_uuid] || request_user(request)
+
     [source: Keyword.get(opts, :source, "LeafAI")]
     |> then(fn o ->
-      if opts[:user_uuid], do: Keyword.put(o, :user_uuid, opts[:user_uuid]), else: o
+      if user_uuid, do: Keyword.put(o, :user_uuid, user_uuid), else: o
     end)
     |> Keyword.merge(Keyword.get(opts, :complete_options, []))
   end
+
+  defp request_user(%{user_uuid: uuid}) when is_binary(uuid), do: uuid
+  defp request_user(_), do: nil
 
   # phoenix_kit_ai's own words for its errors, translated, when it has them.
   defp describe(reason) when is_binary(reason), do: reason
